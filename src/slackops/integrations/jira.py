@@ -85,6 +85,14 @@ async def _create_local_ticket(
     return ticket_key
 
 
+_JIRA_TYPE_MAP: dict[str, str] = {
+    "Bug": "Story",      # SCRUM project has no Bug type — track as Story + label
+    "Story": "Story",
+    "Task": "Task",
+    "Incident": "Task",  # SCRUM project has no Incident type — track as Task + label
+}
+
+
 async def _create_jira_ticket(
     title: str,
     description: str,
@@ -100,14 +108,19 @@ async def _create_jira_ticket(
     # JSON format. We wrap plain text in the simplest ADF paragraph structure.
     adf_description = _plain_text_to_adf(description)
 
+    # Map internal type to what the SCRUM project actually supports.
+    # We preserve the original type as a label so it's visible in Jira.
+    jira_issue_type = _JIRA_TYPE_MAP.get(ticket_type, "Task")
+    type_label = ticket_type.lower()  # e.g. "bug", "incident" still visible as label
+
     payload: dict[str, Any] = {
         "fields": {
             "project": {"key": settings.jira_project_key},
             "summary": title,
             "description": adf_description,
-            "issuetype": {"name": ticket_type},
+            "issuetype": {"name": jira_issue_type},
             "priority": {"name": priority},
-            "labels": (labels or []) + ["slack-bot", f"team-{team.lower().replace(' ', '-')}"],
+            "labels": (labels or []) + ["slack-bot", type_label, f"team-{team.lower().replace(' ', '-')}"],
         }
     }
 
